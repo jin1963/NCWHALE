@@ -42,6 +42,14 @@ function updateLiveRewards() {
     if (!card) continue;
     const reward = card.querySelector(".live-reward");
     if (reward) reward.textContent = formatUnits(earned, CONFIG.NC_DECIMALS, 8) + " NC";
+    const liveTotal = card.querySelector(".live-total");
+    if (liveTotal) {
+      liveTotal.textContent = formatUnits(
+        stake.principalNC.add(earned),
+        CONFIG.NC_DECIMALS,
+        8
+      ) + " NC";
+    }
     const progress = card.querySelector(".live-progress");
     if (progress) {
       const duration = Math.max(1, stake.endTime - stake.startTime);
@@ -1659,7 +1667,9 @@ function makeStakeCard(
       "</div>" +
 
       '<div class="stake-detail-item">' +
-        "<span>Live Accrued Reward (Estimate)</span>" +
+        "<span>" +
+          (matured ? "Final Earned Reward" : "Live Accrued Reward (updates every second)") +
+        "</span>" +
         '<strong class="live-reward">' +
           (item.claimed ? "Claimed" : formatUnits(accruedNC(item, Math.floor(Date.now() / 1000)), CONFIG.NC_DECIMALS, 8) + " NC") +
         "</strong>" +
@@ -1673,9 +1683,19 @@ function makeStakeCard(
       "</div>" +
 
       '<div class="stake-detail-item">' +
-        "<span>Total Claim</span>" +
-        "<strong>" +
-          formatNC(total) +
+        "<span>" +
+          (matured ? "Total Claim" : "Current Estimated Total") +
+        "</span>" +
+        '<strong class="live-total">' +
+          (item.claimed
+            ? formatNC(total)
+            : formatUnits(
+                item.principalNC.add(
+                  accruedNC(item, Math.floor(Date.now() / 1000))
+                ),
+                CONFIG.NC_DECIMALS,
+                8
+              ) + " NC") +
         "</strong>" +
       "</div>" +
 
