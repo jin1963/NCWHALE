@@ -21,6 +21,38 @@ let selectedPackage = null;
 
 let countdownTimer = null;
 let maturityRefreshRunning = false;
+let liveStakePositions = [];
+
+function accruedNC(stake, now) {
+  if (stake.claimed) return ethers.BigNumber.from(0);
+  const duration = Math.max(1, stake.endTime - stake.startTime);
+  const elapsed = Math.max(0, Math.min(duration, now - stake.startTime));
+  return stake.rewardNC.mul(elapsed).div(duration);
+}
+
+function updateLiveRewards() {
+  if (!account || !window.ethers) return;
+  const now = Math.floor(Date.now() / 1000);
+  let totalAccrued = ethers.BigNumber.from(0);
+  for (const stake of liveStakePositions) {
+    if (stake.claimed) continue;
+    const earned = accruedNC(stake, now);
+    totalAccrued = totalAccrued.add(earned);
+    const card = document.querySelector('.stake-card[data-stake-id="' + stake.stakeId + '"]');
+    if (!card) continue;
+    const reward = card.querySelector(".live-reward");
+    if (reward) reward.textContent = formatUnits(earned, CONFIG.NC_DECIMALS, 8) + " NC";
+    const progress = card.querySelector(".live-progress");
+    if (progress) {
+      const duration = Math.max(1, stake.endTime - stake.startTime);
+      const elapsed = Math.max(0, Math.min(duration, now - stake.startTime));
+      progress.style.width = (elapsed * 100 / duration).toFixed(3) + "%";
+    }
+  }
+  const summary = byId("liveAccruedRewardNc");
+  if (summary) summary.textContent = formatUnits(totalAccrued, CONFIG.NC_DECIMALS, 8) + " NC";
+}
+
 
 
 /* =========================================================
@@ -1400,6 +1432,7 @@ async function loadStakes() {
   let nearestEnd = 0;
 
   list.innerHTML = "";
+  const loadedStakes = [];
 
   if (count === 0) {
     list.innerHTML =
@@ -1430,6 +1463,7 @@ async function loadStakes() {
         claimed: Boolean(stake[5])
       };
 
+      loadedStakes.push(item);
       let matured = false;
 
       if (!item.claimed) {
@@ -1547,6 +1581,8 @@ async function loadStakes() {
     );
   }
 
+  liveStakePositions = loadedStakes;
+  updateLiveRewards();
   updateCountdowns();
 }
 
@@ -1616,10 +1652,24 @@ function makeStakeCard(
       "</div>" +
 
       '<div class="stake-detail-item">' +
-        "<span>Reward</span>" +
+        "<span>Reward at Maturity</span>" +
         "<strong>" +
           formatNC(item.rewardNC) +
         "</strong>" +
+      "</div>" +
+
+      '<div class="stake-detail-item">' +
+        "<span>Live Accrued Reward (Estimate)</span>" +
+        '<strong class="live-reward">' +
+          (item.claimed ? "Claimed" : formatUnits(accruedNC(item, Math.floor(Date.now() / 1000)), CONFIG.NC_DECIMALS, 8) + " NC") +
+        "</strong>" +
+      "</div>" +
+
+      '<div class="stake-detail-item" style="grid-column:1/-1">' +
+        "<span>Staking Progress</span>" +
+        '<div style="height:10px;background:#173655;border-radius:10px;overflow:hidden;margin-top:10px">' +
+          '<div class="live-progress" style="height:100%;width:0%;background:linear-gradient(90deg,#21c9f4,#ffd15c);transition:width .5s linear"></div>' +
+        "</div>" +
       "</div>" +
 
       '<div class="stake-detail-item">' +
@@ -1907,6 +1957,7 @@ function startCountdown() {
   countdownTimer = setInterval(
     function () {
       updateCountdowns();
+      updateLiveRewards();
     },
     CONFIG.COUNTDOWN_INTERVAL_MS
   );
